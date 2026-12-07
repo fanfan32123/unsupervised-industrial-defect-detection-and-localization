@@ -1,0 +1,14 @@
+dist/
+__pycache__/
+*.pyc
+*.pyo
+.git/
+
+# local debug / test scratch (never needed inside the image)
+_dbg/
+_e2e/
+_venv/
+_local_test_runtime/
+_dbg_run.py
+local_test.py
+*.log

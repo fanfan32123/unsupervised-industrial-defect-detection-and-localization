@@ -1,0 +1,27 @@
+# local / build scratch
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+_venv/
+_work/
+cache/
+logs/
+scan/
+_smoke_dataset/
+_local_test_runtime/
+
+# large binaries intentionally not tracked (see README §2)
+weights/*.pth
+model/*.bin
+*.pt
+*.npy
+*.tar
+
+# editor / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+~$*
+*.log

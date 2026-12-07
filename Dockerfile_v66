@@ -1,0 +1,21 @@
+# v66 = v35 基底 + 最小加固（离线增量，避免重新拉取基础镜像）
+# 修复1：platform_infer.py 启动阶段 log()/warn() 定义提前（消除 UnboundLocalError 崩溃隐患）
+# 修复2：start.sh 的 mkdir/日志写入加容错（/output 挂载异常时写错误到 stdout 而非静默退出，
+#        对症主办方「后台未输出日志」）
+# 文档：README.md 写入镜像根目录（纯文档，不影响训练/测试）
+FROM zhejiang_ai_competition:hikrobot_comp_04_v35
+
+# 覆盖修复后的推理入口与启动脚本（训练侧零改动）
+COPY app/platform_infer.py /home/apps/ats-reasoning-tool/platform_infer.py
+COPY app/start.sh /home/apps/ats-reasoning-tool/start.sh
+
+# 复现说明文档（只加文件，不改任何代码）
+COPY README.md /README.md
+
+# 校验：确保改动后的两个入口语法正确、可正常解析
+RUN python -c "import ast; ast.parse(open('/home/apps/ats-reasoning-tool/platform_infer.py', encoding='utf-8').read()); print('platform_infer.py (v66) syntax OK')" && \
+    sh -n /home/apps/ats-reasoning-tool/start.sh && echo 'start.sh (v66) syntax OK' && \
+    test -f /README.md && echo 'README.md present' && \
+    python -c "import ast; ast.parse(open('/root/train.py', encoding='utf-8').read()); print('train.py unchanged, syntax OK')"
+
+CMD ["/bin/bash", "-lc", "cd /home/apps/ats-reasoning-tool && sh start.sh /input/ /output/"]

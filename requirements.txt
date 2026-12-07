@@ -1,0 +1,6 @@
+# Third-party inference/training dependencies.
+# torch / torchvision are provided by the pytorch base image and intentionally not reinstalled here.
+numpy>=1.24,<2.0
+Pillow>=9.5,<12
+opencv-python-headless==4.10.0.84
+tqdm>=4.64
