@@ -26,7 +26,7 @@ During training, the system sees **only OK (defect-free) images** — zero defec
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
 | **Baseline** | 0.4473 | 0.5646 | 0.8682 | 0.8601 | 0.8286 | 98.2 ms |
 | **UniDINO-AD (Full)** | **0.5602** | **0.6759** | **0.9422** | **0.9299** | **0.9063** | 108.2 ms |
-| **Gain ($\Delta = \text{Full} - \text{Baseline}$)** | **+0.1129** | **+0.1113** | **+0.0740** | **+0.0698** | **+0.0777** | +10.0 ms |
+| **Gain ($`\Delta = \text{Full} - \text{Baseline}`$)** | **+0.1129** | **+0.1113** | **+0.0740** | **+0.0698** | **+0.0777** | +10.0 ms |
 
 ---
 
@@ -62,16 +62,16 @@ Five cooperating modules built on a frozen self-supervised vision backbone. Ever
 | Component | Specification |
 | :--- | :--- |
 | **Backbone** | DINOv2 **ViT-S/14**, all parameters frozen (`requires_grad_(False)`, `eval()`) |
-| **Preprocessing** | RGB $\to$ `PIL.Image.resize((448, 448), BICUBIC)` $\to$ $[0, 1]$ $\to$ ImageNet mean/std |
-| **Token Extraction** | `get_intermediate_layers(n=4, reshape=True, norm=True)` $\to$ last 4 blocks, each $32 \times 32 \times 384$ |
-| **Projector** | `FixedFeatureProjector`: deterministic QR-orthogonalized projection ($384 \to 384$, identity here), never trained |
+| **Preprocessing** | RGB $`\to`$ `PIL.Image.resize((448, 448), BICUBIC)` $`\to`$ $[0, 1]$ $`\to`$ ImageNet mean/std |
+| **Token Extraction** | `get_intermediate_layers(n=4, reshape=True, norm=True)` $`\to`$ last 4 blocks, each $`32 \times 32 \times 384`$ |
+| **Projector** | `FixedFeatureProjector`: deterministic QR-orthogonalized projection ($`384 \to 384`$, identity here), never trained |
 | **Precision & Cache** | FP16 `autocast`, forward-only; patch features cached on host as FP16 (`app/runtime_backbone.py`) |
 
-The last four transformer blocks $T_1, \dots, T_4$ are L2-normalized individually and combined via normalized layer weights:
+The last four transformer blocks $`T_1, \dots, T_4`$ are L2-normalized individually and combined via normalized layer weights:
 
-$$
+```math
 F = \sum_{\ell=1}^{4} w_\ell\,\frac{T_\ell}{\lVert T_\ell \rVert_2}, \qquad w = \frac{[1,\, 2,\, 3,\, 4]}{10}, \qquad F \in \mathbb{R}^{32 \times 32 \times 384}.
-$$
+```
 
 Patch tokens (rather than the global `[CLS]` token) serve as the native scoring unit, preserving fine spatial localization directly.
 
@@ -81,26 +81,26 @@ Patch tokens (rather than the global `[CLS]` token) serve as the native scoring 
 
 A Perceiver-style latent bottleneck (`iad/model.py:LowRankNormalityReconstructor`) learns the **normal appearance manifold** across categories and reconstructs what each patch *should* look like on a defect-free part:
 
-- **Architecture**: $64$ learnable latents $\times 384$, $2$ latent self-attention + FFN blocks, $8$ heads, MLP ratio $4$, dropout $0.1$.
-- **Class & Spatial Conditioning**: a learned class embedding is added to both the latents and fixed 2-D sin/cos positional output queries, allowing one unified network to reconstruct onto the exact $32 \times 32$ token grid for all categories.
-- **Optimization**: AdamW ($\mathrm{lr} = 2\times 10^{-4}$, $\mathrm{wd} = 10^{-4}$), 18 epochs, batch size 16, `CosineAnnealingWarmRestarts(T_0=6)`, gradient-norm clip $5.0$, BF16 AMP (falling back to FP32, never bare FP16), `seed = 3407`.
-- **Robustness**: automatic OOM batch-size probing ($16 \to 1$) and a `TRAIN_TIME_BUDGET=1800 s` guard saving the best epoch weights cleanly.
+- **Architecture**: $64$ learnable latents $`\times 384`$, $2$ latent self-attention + FFN blocks, $8$ heads, MLP ratio $4$, dropout $0.1$.
+- **Class & Spatial Conditioning**: a learned class embedding is added to both the latents and fixed 2-D sin/cos positional output queries, allowing one unified network to reconstruct onto the exact $`32 \times 32`$ token grid for all categories.
+- **Optimization**: AdamW ($`\mathrm{lr} = 2\times 10^{-4}`$, $`\mathrm{wd} = 10^{-4}`$), 18 epochs, batch size 16, `CosineAnnealingWarmRestarts(T_0=6)`, gradient-norm clip $5.0$, BF16 AMP (falling back to FP32, never bare FP16), `seed = 3407`.
+- **Robustness**: automatic OOM batch-size probing ($`16 \to 1`$) and a `TRAIN_TIME_BUDGET=1800 s` guard saving the best epoch weights cleanly.
 
-**Composite Hard-Token Reconstruction Loss.** For target tokens $t_i$ and unit-normalized reconstructions $\widehat{t}_i$, LRNP minimizes the mean over the **top-$70\%$ hardest tokens** $\Omega_{0.7}$ per image (online hard-token mining):
+**Composite Hard-Token Reconstruction Loss.** For target tokens $`t_i`$ and unit-normalized reconstructions $`\widehat{t}_i`$, LRNP minimizes the mean over the **top-70% hardest tokens** $`\Omega_{0.7}`$ per image (online hard-token mining):
 
-$$
-\mathcal{L}_{\mathrm{LRNP}} = \frac{1}{\lvert \Omega_{0.7} \rvert}\sum_{i \in \Omega_{0.7}} \Bigl(\bigl(1 - \cos(t_i, \widehat{t}_i)\bigr) + 0.5\,\operatorname{SmoothL1}(t_i, \widehat{t}_i)\Bigr).
-$$
+```math
+\mathcal{L}_{\mathrm{LRNP}} = \frac{1}{\lvert \Omega_{0.7} \rvert}\sum_{i \in \Omega_{0.7}} \Bigl(\bigl(1 - \cos(t_i, \widehat{t}_i)\bigr) + 0.5\,\mathrm{SmoothL1}(t_i, \widehat{t}_i)\Bigr).
+```
 
 ---
 
 ### 1.3 Pseudo-Anomaly — Self-Supervised Rectangular Perturbation
 
-Reconstructing clean inputs directly allows LRNP to collapse toward an identity map with weak defect contrast. With probability $p = 0.55$, a rectangular patch covering $20\%$ of the $32 \times 32$ token grid is replaced by tokens from **another image in the same batch** plus Gaussian noise (`iad/model.py:rectangular_perturb`, `train.py:753`), while keeping the clean original tokens as the reconstruction target:
+Reconstructing clean inputs directly allows LRNP to collapse toward an identity map with weak defect contrast. With probability $p = 0.55$, a rectangular patch covering 20% of the $`32 \times 32`$ token grid is replaced by tokens from **another image in the same batch** plus Gaussian noise (`iad/model.py:rectangular_perturb`, `train.py:753`), while keeping the clean original tokens as the reconstruction target:
 
-$$
-\tilde{x}_{\mathrm{patch}} = \frac{x_{\mathrm{src}} + \epsilon}{\lVert x_{\mathrm{src}} + \epsilon \rVert_2}, \qquad \epsilon \sim \mathcal{N}\!\bigl(0,\, 0.05^2 I\bigr).
-$$
+```math
+\tilde{x}_{\mathrm{patch}} = \frac{x_{\mathrm{src}} + \epsilon}{\lVert x_{\mathrm{src}} + \epsilon \rVert_2}, \qquad \epsilon \sim \mathcal{N}\bigl(0,\, 0.05^2 I\bigr).
+```
 
 This forces LRNP to *project anomalous appearances back onto the normal manifold*, producing sharp reconstruction residuals on real defects.
 
@@ -111,46 +111,46 @@ This forces LRNP to *project anomalous appearances back onto the normal manifold
 `build_prototypes()` (`iad/prototypes.py`) runs spherical $k$-means over normal patch tokens per category:
 
 - **Global prototypes**: $k = 48$ centers (up to 30,000 sampled tokens/class, 768 tokens/image, 12 Lloyd iterations).
-- **Positional prototypes**: the $32 \times 32$ grid is partitioned into a $3 \times 3$ spatial layout with $k = 12$ centers per cell.
+- **Positional prototypes**: the $`32 \times 32`$ grid is partitioned into a $`3 \times 3`$ spatial layout with $k = 12$ centers per cell.
 
-Because rigid industrial parts (bottle bottoms, connectors) are position-dependent whereas textures (cloth, webbing) are translation-invariant, each category receives an automatic **position reliability score** $r_{\mathrm{pos}} \in [0, 1]$ computed strictly from normal inter-cell separation $d_{\mathrm{between}}$, intra-cell spread $d_{\mathrm{within}}$, and directional coherence $\bar{c}$:
+Because rigid industrial parts (bottle bottoms, connectors) are position-dependent whereas textures (cloth, webbing) are translation-invariant, each category receives an automatic **position reliability score** $`r_{\mathrm{pos}} \in [0, 1]`$ computed strictly from normal inter-cell separation $`d_{\mathrm{between}}`$, intra-cell spread $`d_{\mathrm{within}}`$, and directional coherence $`\bar{c}`$:
 
-$$
+```math
 \begin{aligned}
-r_{\mathrm{raw}} &= \frac{d_{\mathrm{between}}}{d_{\mathrm{between}} + d_{\mathrm{within}}} \cdot \operatorname{clip}\!\left(\frac{\bar{c}}{0.30},\, 0,\, 1\right), \qquad r_{\mathrm{pos}} = \operatorname{clip}\!\left(\frac{r_{\mathrm{raw}} - 0.10}{0.50},\, 0,\, 1\right), \\
-\alpha_{\mathrm{pos}} &= \min\!\bigl(0.85,\; 0.25\,r_{\mathrm{pos}}\bigr), \qquad d_{\mathrm{PAPR}} = (1 - \alpha_{\mathrm{pos}})\,d_{\mathrm{global}} + \alpha_{\mathrm{pos}}\,d_{\mathrm{cell}}.
+r_{\mathrm{raw}} &= \frac{d_{\mathrm{between}}}{d_{\mathrm{between}} + d_{\mathrm{within}}} \cdot \mathrm{clip}\left(\frac{\bar{c}}{0.30},\, 0,\, 1\right), \qquad r_{\mathrm{pos}} = \mathrm{clip}\left(\frac{r_{\mathrm{raw}} - 0.10}{0.50},\, 0,\, 1\right), \\
+\alpha_{\mathrm{pos}} &= \min\bigl(0.85,\; 0.25\,r_{\mathrm{pos}}\bigr), \qquad d_{\mathrm{PAPR}} = (1 - \alpha_{\mathrm{pos}})\,d_{\mathrm{global}} + \alpha_{\mathrm{pos}}\,d_{\mathrm{cell}}.
 \end{aligned}
-$$
+```
 
 ---
 
 ### 1.5 DCR — Detail-Consistency Residual
 
-A parameter-free high-frequency branch (`iad/model.py:detail_consistency`) compares $3 \times 3$ local high-pass residuals between normalized observed tokens $\hat{t}$ and reconstructed tokens $\hat{r}$ via channel-wise RMS:
+A parameter-free high-frequency branch (`iad/model.py:detail_consistency`) compares $`3 \times 3`$ local high-pass residuals between normalized observed tokens $`\hat{t}`$ and reconstructed tokens $`\hat{r}`$ via channel-wise RMS:
 
-$$
+```math
 \begin{aligned}
-t_{\mathrm{hi}} &= \hat{t} - \operatorname{AvgPool}_{3\times 3}^{\mathrm{safe}}(\hat{t}), \qquad r_{\mathrm{hi}} = \hat{r} - \operatorname{AvgPool}_{3\times 3}^{\mathrm{safe}}(\hat{r}), \\
+t_{\mathrm{hi}} &= \hat{t} - \mathrm{AvgPool}_{3\times 3}^{\mathrm{safe}}(\hat{t}), \qquad r_{\mathrm{hi}} = \hat{r} - \mathrm{AvgPool}_{3\times 3}^{\mathrm{safe}}(\hat{r}), \\
 s_{\mathrm{DCR}}(u, v) &= \sqrt{\frac{1}{C}\sum_{c=1}^{C}\bigl(t_{\mathrm{hi},c}(u,v) - r_{\mathrm{hi},c}(u,v)\bigr)^2}.
 \end{aligned}
-$$
+```
 
-Added with weight $0.18$, DCR recovers thin scratches, micro-dots, burrs, and edge chips that would otherwise be attenuated on a $32 \times 32$ token grid.
+Added with weight $0.18$, DCR recovers thin scratches, micro-dots, burrs, and edge chips that would otherwise be attenuated on a $`32 \times 32`$ token grid.
 
 ---
 
 ### 1.6 PPMF — Peak-Preserving Multi-Scale Fusion & Pixel Score
 
-Raw token-level scores combine reconstruction error, PAPR prototype distance, and DCR detail mismatch. Multi-scale average pooling across kernels $k \in \{1, 3, 7\}$ with weights $w = (0.65, 0.25, 0.10)$ suppresses noise, while a one-sided peak-preserving residual restores small defect peaks (`iad/model.py:AnomalyScorer`). All pooling uses **boundary-safe** reflect/replicate padding (never zero padding):
+Raw token-level scores combine reconstruction error, PAPR prototype distance, and DCR detail mismatch. Multi-scale average pooling across kernels $`k \in \{1, 3, 7\}`$ with weights $w = (0.65, 0.25, 0.10)$ suppresses noise, while a one-sided peak-preserving residual restores small defect peaks (`iad/model.py:AnomalyScorer`). All pooling uses **boundary-safe** reflect/replicate padding (never zero padding):
 
-$$
+```math
 \begin{aligned}
 s_0 &= 0.7\bigl(1 - \cos(t, \widehat{t})\bigr) + 0.3\,d_{\mathrm{PAPR}} + 0.18\,s_{\mathrm{DCR}}, \\
-\bar{s} &= \sum_{k \in \{1,3,7\}} w_k\,\operatorname{AvgPool}_{k\times k}^{\mathrm{safe}}(s_0), \\
-s_{\mathrm{PPMF}} &= \bar{s} + 0.75\,\operatorname{ReLU}(s_0 - \bar{s}), \\
-s_{\mathrm{final}} &= \mathcal{G}_{\sigma=0.8}\Bigl(\operatorname{Upsample}_{\mathrm{bicubic}}\bigl(s_{\mathrm{PPMF}} + 0.1\,\operatorname{ReLU}(s_{\mathrm{PPMF}} - \operatorname{AvgPool}_{5\times 5}^{\mathrm{safe}}(s_{\mathrm{PPMF}}))\bigr)\Bigr).
+\bar{s} &= \sum_{k \in \{1,3,7\}} w_k\,\mathrm{AvgPool}_{k\times k}^{\mathrm{safe}}(s_0), \\
+s_{\mathrm{PPMF}} &= \bar{s} + 0.75\,\mathrm{ReLU}(s_0 - \bar{s}), \\
+s_{\mathrm{final}} &= \mathcal{G}_{\sigma=0.8}\Bigl(\mathrm{Upsample}_{\mathrm{bicubic}}\bigl(s_{\mathrm{PPMF}} + 0.1\,\mathrm{ReLU}(s_{\mathrm{PPMF}} - \mathrm{AvgPool}_{5\times 5}^{\mathrm{safe}}(s_{\mathrm{PPMF}}))\bigr)\Bigr).
 \end{aligned}
-$$
+```
 
 ---
 
@@ -158,36 +158,36 @@ $$
 
 `fit_class_calibration()` (`iad/calibration.py`) fits pixel- and image-level calibration strictly on the normal training maps of each class ($n$ images):
 
-- **SRPC (Spatial Robust Pixel Calibration)**: combines global quantile normalization ($q_{50}$, $q_{99.5}$) with per-pixel quantile maps ($q_{50}(u,v)$, $q_{99}(u,v)$) shrunk smoothly by sample count and position reliability — suppressing systematic feature-extractor hot corners while degrading safely for low-shot classes:
+- **SRPC (Spatial Robust Pixel Calibration)**: combines global quantile normalization ($`q_{50}`$, $`q_{99.5}`$) with per-pixel quantile maps ($`q_{50}(u,v)`$, $`q_{99}(u,v)`$) shrunk smoothly by sample count and position reliability — suppressing systematic feature-extractor hot corners while degrading safely for low-shot classes:
 
-$$
+```math
 \begin{aligned}
-\alpha_{\mathrm{sp}} &= \operatorname{clip}\!\left(0.60 \cdot \max(r_{\mathrm{pos}},\, 0.15) \cdot \frac{n}{n + 20},\; 0,\; 0.85\right), \\
+\alpha_{\mathrm{sp}} &= \mathrm{clip}\left(0.60 \cdot \max(r_{\mathrm{pos}},\, 0.15) \cdot \frac{n}{n + 20},\; 0,\; 0.85\right), \\
 \tilde{s}_{\mathrm{global}} &= \left[\frac{s - q_{50}}{q_{99.5} - q_{50}}\right]_+, \qquad \tilde{s}_{\mathrm{local}}(u,v) = \left[\frac{s(u,v) - q_{50}(u,v)}{\max\bigl(q_{99}(u,v) - q_{50}(u,v),\; 0.25\,(q_{99.5} - q_{50})\bigr)}\right]_+, \\
 \tilde{s}_{\mathrm{SRPC}} &= (1 - \alpha_{\mathrm{sp}})\,\tilde{s}_{\mathrm{global}} + \alpha_{\mathrm{sp}}\,\tilde{s}_{\mathrm{local}}.
 \end{aligned}
-$$
+```
 
-- **RCIC (Robust Class-Normalized Image Calibration)**: computes a 7-D map descriptor $d = [\text{mean}, \text{std}, q_{95}, q_{99}, \max, \text{top-}1\%, \text{top-}5\%]$, z-normalizes it against normal training statistics, combines its RMS norm with the top-$1\%$ pixel mean, and applies robust quantile/MAD affine normalization so scores share a unified scale across all 30 categories:
+- **RCIC (Robust Class-Normalized Image Calibration)**: computes a 7-D map descriptor $`d = [\text{mean}, \text{std}, q_{95}, q_{99}, \max, \text{top-}1\%, \text{top-}5\%]`$, z-normalizes it against normal training statistics, combines its RMS norm with the top-1% pixel mean, and applies robust quantile/MAD affine normalization so scores share a unified scale across all 30 categories:
 
-$$
+```math
 \begin{aligned}
-S_{\mathrm{raw}} &= \operatorname{mean}\!\bigl(\operatorname{top\text{-}1\%}(\tilde{s}_{\mathrm{SRPC}})\bigr) + 0.25\,\sqrt{\frac{1}{7}\sum_{j=1}^{7} z_j^2}, \qquad z_j = \operatorname{clip}\!\left(\frac{d_j - \mu_j}{\sigma_j},\, -8,\, 20\right), \\
-\tau_{\mathrm{scale}} &= \max\bigl(q_{99}^{\mathrm{im}} - q_{50}^{\mathrm{im}},\; 3 \times 1.4826 \cdot \operatorname{MAD}\bigr), \qquad S_{\mathrm{RCIC}} = \operatorname{clip}\!\left(\frac{S_{\mathrm{raw}} - q_{50}^{\mathrm{im}}}{\tau_{\mathrm{scale}}},\, -2,\, 30\right).
+S_{\mathrm{raw}} &= \mathrm{mean}\bigl(\mathrm{top\text{-}1\%}(\tilde{s}_{\mathrm{SRPC}})\bigr) + 0.25\,\sqrt{\frac{1}{7}\sum_{j=1}^{7} z_j^2}, \qquad z_j = \mathrm{clip}\left(\frac{d_j - \mu_j}{\sigma_j},\, -8,\, 20\right), \\
+\tau_{\mathrm{scale}} &= \max\bigl(q_{99}^{\mathrm{im}} - q_{50}^{\mathrm{im}},\; 3 \times 1.4826 \cdot \mathrm{MAD}\bigr), \qquad S_{\mathrm{RCIC}} = \mathrm{clip}\left(\frac{S_{\mathrm{raw}} - q_{50}^{\mathrm{im}}}{\tau_{\mathrm{scale}}},\, -2,\, 30\right).
 \end{aligned}
-$$
+```
 
 ---
 
 ### 1.8 Inference & Outputs
 
-`app/platform_infer.py` loads the packed model, optionally routes each image to its category via prototype similarity (`AutoCategory`: coarse cosine top-5 on class centroids, then max-sim top-$70\%$ mean), and writes:
+`app/platform_infer.py` loads the packed model, optionally routes each image to its category via prototype similarity (`AutoCategory`: coarse cosine top-5 on class centroids, then max-sim top-70% mean), and writes:
 
 | Output Artifact | Contents |
 | :--- | :--- |
 | `<image>.json` | Polygon annotations (`segmentation`, `score`, `type: "polygon"`), `[]` when clean |
 | `pred/pred.json` | `{image_name: {anomaly_score, anomaly_map}}` for evaluation |
-| `pred/pred_maps/test/<image>.npy` | Pixel anomaly map (`float32`, $[0, 1]$, original resolution) via $p = 1 - e^{-\tilde{s}_{\mathrm{SRPC}}}$ |
+| `pred/pred_maps/test/<image>.npy` | Pixel anomaly map (`float32`, $[0, 1]$, original resolution) via $`p = 1 - e^{-\tilde{s}_{\mathrm{SRPC}}}`$ |
 | `reasoning.log` | Strict platform protocol lines only (human diagnostics go to `reasoning_warnings.log`) |
 
 Image scores are mapped via a numerically stable sigmoid. Defaults: `MinScore = 0.50`, `PixelThreshold = 1.00`, `MaxObjNum = 200`. Runs **CPU-only by default** (GPU enabled via `HIKAIC_FORCE_GPU=1` or `UseGPU: true` with automatic CPU fallback), and single-image failures are isolated so batches never abort.
@@ -282,10 +282,10 @@ python smoke_synth.py && python run_ablation.py --dataset ./_smoke_dataset --dev
 - **P-AP / P-F1**: pixel scores across all test images of a class are pooled, then scored with `average_precision_score`; P-F1 is the threshold-optimal maximum over the PR curve.
 - **I-AP / I-F1**: image-level AP and max-F1 computed within each category.
 - **P-AUPRO**: 20 uniform thresholds swept per defective image; all `(fpr, pro)` pairs are merged, sorted, and integrated via `trapz`.
-- **Preprocessing parity**: bilinear resize to $448 \times 448$, ImageNet normalization, bilinear upsampling of anomaly maps to original size, nearest-neighbor resize for ground-truth masks.
+- **Preprocessing parity**: bilinear resize to $`448 \times 448`$, ImageNet normalization, bilinear upsampling of anomaly maps to original size, nearest-neighbor resize for ground-truth masks.
 
 > [!NOTE]
-> Negative-pixel subsampling and connected-component splitting with $\mathrm{FPR} < 0.3$ truncation from the official MVTec protocol are intentionally omitted so every row in this repository and the competition report shares one consistent ruler. Absolute numbers are therefore not directly comparable to published MVTec Table 1 figures.
+> Negative-pixel subsampling and connected-component splitting with $`\mathrm{FPR} < 0.3`$ truncation from the official MVTec protocol are intentionally omitted so every row in this repository and the competition report shares one consistent ruler. Absolute numbers are therefore not directly comparable to published MVTec Table 1 figures.
 
 ---
 
@@ -306,7 +306,7 @@ All metrics follow the team's final competition report, macro-averaged across al
 | w/o RCIC | 0.5512 | 0.6582 | 0.9315 | 0.9283 | 0.9022 | 105.4 |
 | w/o Pseudo-Anomaly | 0.5316 | 0.6471 | 0.9236 | 0.9223 | 0.8924 | 107.9 |
 | **Full Model (UniDINO-AD)** | **0.5602** | **0.6759** | **0.9422** | **0.9299** | **0.9063** | 108.2 |
-| **$\Delta$ (Full $-$ Baseline)** | **+0.1129** | **+0.1113** | **+0.0740** | **+0.0698** | **+0.0777** | +10.0 |
+| **$`\Delta`$ (Full $-$ Baseline)** | **+0.1129** | **+0.1113** | **+0.0740** | **+0.0698** | **+0.0777** | +10.0 |
 
 Each `w/o` configuration removes exactly one module while preserving all v66 defaults (`ablation/abl/configs.py`). Features are extracted once and shared across all 8 configs; LRNP is re-seeded identically before construction; each config refits its own normal-only calibration.
 
@@ -332,8 +332,8 @@ Each `w/o` configuration removes exactly one module while preserving all v66 def
 **Highlights across the 30 industrial categories:**
 
 - **Structured, rigid parts** (`button1` 0.9639 P-AP, `character_string` 0.8767, `battery_tab2` 0.8046) gain the most from PAPR + SRPC because spatial layout is highly informative.
-- **Strong image-level detection**: 24/30 categories reach $\ge 0.90$ I-AP (`battery_piece`, `battery_tab2`, `ice_cream_stick`, `lunch_box_lid`, and `webbing` achieve `0.9999`).
-- **Fine & textured hard tail** (`ceramic_wafer` 0.2717, `nameplate7` 0.2674, `work_piece7` 0.3322 P-AP): sub-patch defects span only a few $32 \times 32$ cells, motivating the DCR branch. `iron_lattice` is the sole category below `0.70` P-AUPRO due to periodic open-structure false positives.
+- **Strong image-level detection**: 24/30 categories reach $`\ge 0.90`$ I-AP (`battery_piece`, `battery_tab2`, `ice_cream_stick`, `lunch_box_lid`, and `webbing` achieve `0.9999`).
+- **Fine & textured hard tail** (`ceramic_wafer` 0.2717, `nameplate7` 0.2674, `work_piece7` 0.3322 P-AP): sub-patch defects span only a few $`32 \times 32`$ cells, motivating the DCR branch. `iron_lattice` is the sole category below `0.70` P-AUPRO due to periodic open-structure false positives.
 - **Latency range**: `37.5 ms` (`character_string`) to `287.1 ms` (`ceramic_wafer`), averaging `108.2 ms`.
 
 <details>
@@ -404,19 +404,19 @@ Because the competition platform classifies any silent non-zero exit as an opaqu
 - **Guaranteed parseable training logs**: `state.txt` is initialized with Python stdlib *before* importing `torch`, ensuring even a broken environment yields `training error` + traceback + `finish mvbcnn training`.
 - **Masked completion sentinel**: the platform's terminal completion token is guaranteed never to appear prematurely in logs.
 - **Strict protocol vs. diagnostic separation**: `reasoning.log` contains strictly the three machine-parsed protocol line types; all human-readable diagnostics go to `reasoning_warnings.log`.
-- **Graceful degradation ladder**: untrained LRNP $\to$ prototype-only scoring; prototype failure $\to$ plain $k$-means (`position_grid=1`); calibration failure $\to$ robust median/quantile fallback $\to$ identity stats; missing GPU $\to$ CPU; corrupt image $\to$ empty annotation + zero map while continuing the batch.
-- **Device & tensor edge cases**: prototypes reside on CPU while tokens live on CUDA (`centers.to(tokens.device)` avoids silently skipping calibration); `torch.quantile` rejects FP16 and enforces a $2^{32}$ element cap, so statistics run in chunked FP32 with a median fallback.
+- **Graceful degradation ladder**: untrained LRNP $`\to`$ prototype-only scoring; prototype failure $`\to`$ plain $k$-means (`position_grid=1`); calibration failure $`\to`$ robust median/quantile fallback $`\to`$ identity stats; missing GPU $`\to`$ CPU; corrupt image $`\to`$ empty annotation + zero map while continuing the batch.
+- **Device & tensor edge cases**: prototypes reside on CPU while tokens live on CUDA (`centers.to(tokens.device)` avoids silently skipping calibration); `torch.quantile` rejects FP16 and enforces a $`2^{32}`$ element cap, so statistics run in chunked FP32 with a median fallback.
 
 ---
 
 ## 7. 中文摘要
 
 - **任务背景**：仅使用 OK（正常）样本完成 30 类工业产品的无监督缺陷**检测与像素级定位**，训练与推理全程离线，单类在 RTX 4090 上训练仅需 1–3 分钟。
-- **核心方法**：冻结 DINOv2 ViT-S/14 提取 $32 \times 32$ 空间 patch token，并串联五大模块：
+- **核心方法**：冻结 DINOv2 ViT-S/14 提取 $`32 \times 32`$ 空间 patch token，并串联五大模块：
   1. **LRNP 低秩正常重构器**：Perceiver 瓶颈结构学习正常流形，配合批间矩形伪异常扰动（Pseudo-Anomaly）迫使网络将异常外观映射回正常，避免恒等映射退化；
-  2. **PAPR 位置感知原型**：全局 $k=48$ + $3 \times 3$ 分格 $k=12$ 球面聚类，结合区域可分性与方向一致性自动计算位置可靠性 $r_{\mathrm{pos}}$；
-  3. **DCR 高频细节残差**：无参数 $3 \times 3$ 局部高通 RMS 残差，有效找回细划痕、毛刺与边缘微缺；
-  4. **PPMF 保峰多尺度融合**：边界安全池化 + 单边 $\operatorname{ReLU}$ 保峰修正 + 局部对比度增强；
+  2. **PAPR 位置感知原型**：全局 $k=48$ + $`3 \times 3`$ 分格 $k=12$ 球面聚类，结合区域可分性与方向一致性自动计算位置可靠性 $`r_{\mathrm{pos}}`$；
+  3. **DCR 高频细节残差**：无参数 $`3 \times 3`$ 局部高通 RMS 残差，有效找回细划痕、毛刺与边缘微缺；
+  4. **PPMF 保峰多尺度融合**：边界安全池化 + 单边 $`\mathrm{ReLU}`$ 保峰修正 + 局部对比度增强；
   5. **SRPC / RCIC 逐类双级校准**：仅用正常训练图拟合像素级空间分位数收缩校准与图像级鲁棒仿射校准，使 30 个工业类别共享统一判定尺度。
 - **实验结果**：30 类宏平均达到 **P-AP 0.5602 / P-F1 0.6759 / P-AUPRO 0.9422 / I-AP 0.9299 / I-F1 0.9063**，较 Baseline 分别提升 **+0.1129 / +0.1113 / +0.0740 / +0.0698 / +0.0777**；骨干对比中 DINOv2 ViT-S/14 显著优于 ViT-B/L、CLIP、MAE、SAM 与 DINO。
 - **工程特性**：通过「日志先行、绝不静默退出、逐级降级」三套工程约束深度适配主办方平台协议（详见 §6 与 `docs/platform_reproduce_zh.md`）。
@@ -430,3 +430,4 @@ Because the competition platform classifies any silent non-zero exit as an opaqu
 - **Feature-distillation context**: [Momentum Teacher](https://arxiv.org/abs/1705.07391) (ICCV 2017).
 
 This repository corresponds to the competition submission of team account `hikrobot_comp_04`. The dataset and evaluation platform belong to the competition organizer and are not redistributed here.
+
